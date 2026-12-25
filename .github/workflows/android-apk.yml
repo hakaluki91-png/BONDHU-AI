@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'android/**'
+      - 'BONDHU_AI_Android_Starter*.zip'
       - '.github/workflows/android-apk.yml'
 
 permissions:
@@ -15,10 +16,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Locate and extract Android source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$(find . -maxdepth 1 -type f -iname 'BONDHU_AI_Android_Starter*.zip' | sort | tail -n1)"
+          if [ -z "$ZIP" ]; then
+            echo "BONDHU AI source ZIP not found in repository root."
+            exit 1
+          fi
+          mkdir -p source
+          unzip -oq "$ZIP" -d source
+          ANDROID_DIR="$(find source -type f -name settings.gradle.kts -printf '%h\n' | head -n1)"
+          if [ -z "$ANDROID_DIR" ] || [ ! -f "$ANDROID_DIR/app/build.gradle.kts" ]; then
+            echo "Android Gradle project not found in the uploaded ZIP."
+            exit 1
+          fi
+          echo "ANDROID_DIR=$ANDROID_DIR" >> "$GITHUB_ENV"
+          echo "Found Android project at $ANDROID_DIR"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Install Android SDK packages
         shell: bash
         run: |
@@ -26,14 +48,17 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n1)"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
       - name: Build debug APK
-        run: gradle --no-daemon -p android assembleDebug
+        run: gradle --no-daemon -p "$ANDROID_DIR" assembleDebug
+
       - uses: actions/upload-artifact@v4
         with:
           name: bondhu-ai-v1.0.0-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: source/**/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
