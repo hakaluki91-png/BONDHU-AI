@@ -35,18 +35,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$(find . -maxdepth 1 -type f -name 'BONDHU_AI_Android_Starter*.zip' | sort | tail -n 1)"
+          ZIP="$(find . -maxdepth 1 -type f -name 'BONDHU_AI_Android_Starter*.zip' -print -quit)"
           if [ -z "$ZIP" ]; then
             echo "Source ZIP missing. Upload BONDHU_AI_Android_Starter_v1.0.0.zip to the repository root."
             exit 1
           fi
           mkdir -p source
           unzip -q "$ZIP" -d source
-          ANDROID_DIR="$(find source -type f -name settings.gradle.kts -printf '%h\\n' | head -n 1)"
-          if [ -z "$ANDROID_DIR" ]; then
+          SETTINGS_FILE="$(find source -type f -name settings.gradle.kts -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
             echo "Android Gradle settings file not found in archive."
             exit 1
           fi
+          ANDROID_DIR="$(dirname "$SETTINGS_FILE")"
           echo "ANDROID_DIR=$ANDROID_DIR" >> "$GITHUB_ENV"
 
       - name: Build debug APK
