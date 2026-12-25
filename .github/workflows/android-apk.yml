@@ -22,19 +22,15 @@ jobs:
         run: |
           set -euo pipefail
           ZIP="$(find . -maxdepth 1 -type f -iname 'BONDHU_AI_Android_Starter*.zip' | sort | tail -n1)"
-          if [ -z "$ZIP" ]; then
-            echo "BONDHU AI source ZIP not found in repository root."
-            exit 1
-          fi
+          test -n "$ZIP" || { echo "Source ZIP not found"; exit 1; }
           mkdir -p source
           unzip -oq "$ZIP" -d source
-          ANDROID_DIR="$(find source -type f -name settings.gradle.kts -printf '%h\\n' | head -n1)"
-          if [ -z "$ANDROID_DIR" ] || [ ! -f "$ANDROID_DIR/app/build.gradle.kts" ]; then
-            echo "Android Gradle project not found in the uploaded ZIP."
-            exit 1
-          fi
+          SETTINGS="$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n1)"
+          test -n "$SETTINGS" || { echo "Gradle settings file not found in ZIP"; find source -maxdepth 4 -type f | head -80; exit 1; }
+          ANDROID_DIR="$(dirname "$SETTINGS")"
+          test -f "$ANDROID_DIR/app/build.gradle" -o -f "$ANDROID_DIR/app/build.gradle.kts" || { echo "App Gradle file not found"; find "$ANDROID_DIR" -maxdepth 4 -type f | head -80; exit 1; }
           echo "ANDROID_DIR=$ANDROID_DIR" >> "$GITHUB_ENV"
-          echo "Found Android project at $ANDROID_DIR"
+          echo "Found project at $ANDROID_DIR"
 
       - uses: actions/setup-java@v4
         with:
@@ -53,28 +49,20 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Align Java and Kotlin JVM targets
-        shell: bash
-        run: |
-          cat >> "$ANDROID_DIR/app/build.gradle.kts" <<'GRADLE'
-
-          android {
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-          GRADLE
-
       - name: Build debug APK
         run: gradle --no-daemon -p "$ANDROID_DIR" assembleDebug
 
+      - name: Locate APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find "$ANDROID_DIR" -type f -path '*/build/outputs/apk/debug/*.apk' | head -n1)"
+          test -n "$APK" || { echo "APK output not found"; find "$ANDROID_DIR" -type f | grep -E '\\.apk$' || true; exit 1; }
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: bondhu-ai-v1.0.0-debug-apk
-          path: source/**/android/app/build/outputs/apk/debug/app-debug.apk
+          name: bondhu-ai-debug-apk
+          path: ${{ env.APK_PATH }}
           if-no-files-found: error
           retention-days: 14
