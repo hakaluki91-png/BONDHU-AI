@@ -53,6 +53,25 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Align Java and Kotlin JVM targets
+        shell: bash
+        run: |
+          cat >> "$ANDROID_DIR/app/build.gradle.kts" <<'GRADLE'
+
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          GRADLE
+
       - name: Build debug APK
         run: gradle --no-daemon -p "$ANDROID_DIR" assembleDebug
 
